@@ -1,14 +1,32 @@
-import * as fs from "fs";
+import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
-const line =
-  "I texted my grandma 'I love you, see you Sunday' and autocorrect sent 'I love you, see you someday' — she replied 'Someday? I'm 94, hurry up.'";
+const LINE =
+  "I texted my mom 'bring the duck for dinner' — autocorrect sent 'bring the duck for divorce,' and Dad's been sleeping on the couch since Tuesday.";
 
-const outPath = "/output/entry.txt";
+const OUT = "/output/entry.txt";
 
-// Gate check: the entry must be a single line under 200 characters.
-if (line.length >= 200 || line.includes("\n")) {
-  throw new Error(`entry violates the gate: ${line.length} chars`);
+function fail(message: string): never {
+  console.error(`entry gate failed: ${message}`);
+  process.exit(1);
 }
 
-fs.writeFileSync(outPath, line + "\n", { encoding: "utf8", mode: 0o644 });
-fs.chmodSync(outPath, 0o644);
+if (LINE.length === 0 || LINE.length >= 200) fail(`length ${LINE.length} out of range`);
+if (LINE.includes("\n")) fail("entry must be a single line");
+// The joke only works if the autocorrect swap is visible in the line itself.
+const swap = LINE.match(/'bring the duck for (\w+)'[^']*'bring the duck for (\w+),'/);
+if (!swap || swap[1] === swap[2]) fail("entry must show the autocorrected word swap");
+console.log(`autocorrect swap: ${swap[1]} -> ${swap[2]}`);
+const terminators = (LINE.match(/[.!?]/g) ?? []).length;
+if (terminators !== 1 || !LINE.endsWith(".")) fail("entry must be exactly one sentence");
+
+mkdirSync(dirname(OUT), { recursive: true });
+writeFileSync(OUT, LINE + "\n", { encoding: "utf8", mode: 0o644 });
+chmodSync(OUT, 0o644);
+
+const mode = statSync(OUT).mode & 0o777;
+if (mode !== 0o644) fail(`output mode ${mode.toString(8)} is not 644`);
+const back = readFileSync(OUT, "utf8");
+if (back !== LINE + "\n") fail("read-back content mismatch");
+
+console.log(`wrote ${OUT} (${LINE.length} chars, mode 644)`);
